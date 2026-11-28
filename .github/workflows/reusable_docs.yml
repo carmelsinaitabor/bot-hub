@@ -4,9 +4,11 @@ on:
   workflow_call:
     inputs:
       site_title:
+        type: string
         required: false
         default: ""
       font_size_pt:
+        type: string
         required: false
         default: "14"
 
