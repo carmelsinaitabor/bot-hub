@@ -72,7 +72,18 @@ jobs:
         run: |
           npm install --no-save playwright && npx playwright install chromium
           node -e 'const{chromium}=require("playwright"),p=require("path");(async()=>{const b=await chromium.launch(),g=await b.newPage();await g.goto("file://"+p.resolve("_site/index.html"),{waitUntil:"networkidle"});await g.waitForTimeout(1500);await g.pdf({path:`_site/${process.env.SITE_TITLE}-docs.pdf`,format:"A4",printBackground:true,margin:{top:"15mm",bottom:"15mm",left:"14mm",right:"14mm"}});await b.close();})()'
-      - uses: actions/upload-pages-artifact@v3
+      - name: Save 14pt PDF into docs/export/
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p docs/export
+          cp _site/*-docs.pdf docs/export/
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/export/*-docs.pdf
+          git diff --cached --quiet || (git commit -m "docs: update 14pt large-print PDF [skip ci]" && git push)
+      - name: Upload GitHub Pages artifact (public repos)
+        if: github.event.repository.private == false
+        uses: actions/upload-pages-artifact@v3
         with:
           path: "_site"
       - uses: actions/upload-artifact@v4
@@ -82,7 +93,7 @@ jobs:
 
   deploy-pages:
     needs: build-docs
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
