@@ -10,11 +10,6 @@ on:
         required: false
         default: "14"
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 jobs:
   build-docs:
     runs-on: ubuntu-latest
@@ -53,7 +48,7 @@ jobs:
             @media print{{nav{{display:none}}.card{{border:none;page-break-after:always}}}}
           </style></head><body>
           <div class="card"><h1 style="margin:0 0 8px">{html.escape(title)}</h1>
-          <nav><a href="#CONTEXT.md">Context</a><a href="#ARCHITECTURE.md">Architecture</a><a href="#OPERATIONS.md">Operations</a><a href="./{html.escape(title)}-docs.pdf">Download {pt}pt PDF</a></nav></div>
+          <nav><a href="#CONTEXT.md">Context</a><a href="#ARCHITECTURE.md">Architecture</a><a href="#OPERATIONS.md">Operations</a></nav></div>
           {"".join(cards)}
           <script>
             mermaid.initialize({{startOnLoad:false}});
@@ -70,34 +65,18 @@ jobs:
         env:
           SITE_TITLE: ${{ inputs.site_title || github.event.repository.name }}
         run: |
-          npm install --no-save playwright && npx playwright install chromium
+          npm install --no-save playwright && npx playwright install --with-deps chromium
           node -e 'const{chromium}=require("playwright"),p=require("path");(async()=>{const b=await chromium.launch(),g=await b.newPage();await g.goto("file://"+p.resolve("_site/index.html"),{waitUntil:"networkidle"});await g.waitForTimeout(1500);await g.pdf({path:`_site/${process.env.SITE_TITLE}-docs.pdf`,format:"A4",printBackground:true,margin:{top:"15mm",bottom:"15mm",left:"14mm",right:"14mm"}});await b.close();})()'
-      - name: Save 14pt PDF into docs/export/
+      - name: Commit 14pt PDF & HTML into docs/export/
         if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p docs/export
-          cp _site/*-docs.pdf docs/export/
+          cp _site/*-docs.pdf _site/index.html docs/export/
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/export/*-docs.pdf
-          git diff --cached --quiet || (git commit -m "docs: update 14pt large-print PDF [skip ci]" && git push)
-      - name: Upload GitHub Pages artifact (public repos)
-        if: github.event.repository.private == false
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: "_site"
+          git add docs/export/
+          git diff --cached --quiet || (git commit -m "docs: update 14pt PDF and visual portal [skip ci]" && git push)
       - uses: actions/upload-artifact@v4
         with:
           name: large-print-docs-pdf
           path: _site/*-docs.pdf
-
-  deploy-pages:
-    needs: build-docs
-    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
