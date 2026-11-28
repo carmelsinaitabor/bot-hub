@@ -1,0 +1,13 @@
+name: Build Visual Docs & 14pt PDF
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "README.md", ".github/workflows/build_docs.yml"]
+  workflow_dispatch:
+jobs:
+  docs:
+    uses: carmelsinaitabor/bot-hub/.github/workflows/reusable_docs.yml@main
+    with:
+      site_title: "bot-hub"
+      font_size_pt: "14"
+    secrets: inherit
