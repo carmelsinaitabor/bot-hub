@@ -1,3 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-gh api repos/carmelsinaitabor/bot-hub/contents/SYSTEM_ARCHITECTURE.md --jq '.content' | base64 -d
+REPO="${1:-bot-hub}"
+if [[ "$REPO" == "bot-hub" ]]; then
+  gh api repos/carmelsinaitabor/bot-hub/contents/SYSTEM_ARCHITECTURE.md --jq '.content' | base64 -d
+else
+  gh api "repos/carmelsinaitabor/${REPO}/contents/docs/CONTEXT.md" --jq '.content' | base64 -d
+fi
