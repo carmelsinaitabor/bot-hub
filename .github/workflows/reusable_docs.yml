@@ -1,0 +1,92 @@
+name: Reusable Docs Site & Large-Print PDF Builder
+
+on:
+  workflow_call:
+    inputs:
+      site_title:
+        required: false
+        default: ""
+      font_size_pt:
+        required: false
+        default: "14"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build static HTML portal
+        env:
+          SITE_TITLE: ${{ inputs.site_title || github.event.repository.name }}
+          FONT_PT: ${{ inputs.font_size_pt }}
+        run: |
+          python3 - << 'PY'
+          import html, os, pathlib, shutil
+          title, pt = os.environ["SITE_TITLE"], os.environ["FONT_PT"]
+          out = pathlib.Path("_site")
+          out.mkdir(exist_ok=True)
+          if pathlib.Path("docs/assets").exists():
+              shutil.copytree("docs/assets", out / "assets", dirs_exist_ok=True)
+          cards = []
+          for fn in ["CONTEXT.md", "ARCHITECTURE.md", "OPERATIONS.md"]:
+              p = pathlib.Path("docs") / fn
+              if p.exists():
+                  cards.append(f'<section id="{fn}" class="card"><script type="text/plain" class="src">{html.escape(p.read_text())}</script><div class="dst"></div></section>')
+          page = f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>{html.escape(title)} Docs</title>
+          <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+          <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+          <style>
+            body{{font-family:system-ui,sans-serif;font-size:{pt}pt;line-height:1.6;max-width:960px;margin:auto;padding:18px;background:#f8fafc;color:#0f172a}}
+            .card{{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:20px;margin-bottom:20px}}
+            table{{width:100%;border-collapse:collapse;margin:12px 0}}th,td{{border:1px solid #cbd5e1;padding:8px;text-align:left}}th{{background:#eff6ff}}
+            pre{{background:#0f172a;color:#f8fafc;padding:10px;border-radius:8px;overflow-x:auto}}
+            nav a{{margin-right:14px;font-weight:600;color:#1d4ed8;text-decoration:none}}
+            @media print{{nav{{display:none}}.card{{border:none;page-break-after:always}}}}
+          </style></head><body>
+          <div class="card"><h1 style="margin:0 0 8px">{html.escape(title)}</h1>
+          <nav><a href="#CONTEXT.md">Context</a><a href="#ARCHITECTURE.md">Architecture</a><a href="#OPERATIONS.md">Operations</a><a href="./{html.escape(title)}-docs.pdf">Download {pt}pt PDF</a></nav></div>
+          {"".join(cards)}
+          <script>
+            mermaid.initialize({{startOnLoad:false}});
+            document.querySelectorAll(".card").forEach(c=>{{
+              const s=c.querySelector(".src"); if(!s)return;
+              const d=c.querySelector(".dst"); d.innerHTML=marked.parse(s.textContent);
+              d.querySelectorAll("pre code.language-mermaid").forEach(b=>{{const m=document.createElement("div");m.className="mermaid";m.textContent=b.textContent;b.parentElement.replaceWith(m);}});
+            }});
+            mermaid.run({{querySelector:".mermaid"}});
+          </script></body></html>'''
+          (out / "index.html").write_text(page)
+          PY
+      - name: Render 14pt PDF via Chromium
+        env:
+          SITE_TITLE: ${{ inputs.site_title || github.event.repository.name }}
+        run: |
+          npm install --no-save playwright && npx playwright install chromium
+          node -e 'const{chromium}=require("playwright"),p=require("path");(async()=>{const b=await chromium.launch(),g=await b.newPage();await g.goto("file://"+p.resolve("_site/index.html"),{waitUntil:"networkidle"});await g.waitForTimeout(1500);await g.pdf({path:`_site/${process.env.SITE_TITLE}-docs.pdf`,format:"A4",printBackground:true,margin:{top:"15mm",bottom:"15mm",left:"14mm",right:"14mm"}});await b.close();})()'
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: large-print-docs-pdf
+          path: _site/*-docs.pdf
+
+  deploy-pages:
+    needs: build-docs
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
