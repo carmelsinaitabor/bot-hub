@@ -68,6 +68,43 @@ def extract_aliases_from_markdown(md_text: str) -> str | None:
     return (fenced.group(1) if fenced else section).strip() or None
 
 
+IGNORED_ALIASES = {
+    "alert", "dl", "dt", "edit", "egrep", "fgrep", "grep",
+    "l", "la", "ll", "ls", "teachme",
+}
+
+ALIAS_DESCRIPTIONS = {
+    "addmusic": "Update YouTube worship pool & push",
+    "checkchief": "Check bot_chief runs & open triage issues",
+    "checkrun": "Inspect latest devotional run status",
+    "csclean": "Delete shutdown Codespaces",
+    "cslist": "List active Codespaces",
+    "csnuke": "Delete all Codespaces",
+    "csstop": "Stop running Codespaces",
+    "devo-now": "Run devotional pipeline immediately",
+    "devopull": "Pull latest devotional-pipeline changes",
+    "gh-closed": "List closed issues (bible_dailydevotional)",
+    "gh-open": "List open issues (bible_dailydevotional)",
+    "gh-resolved": "List recent PRs & closed issues",
+    "mp3list": "Show 20 newest generated MP3 files",
+    "readme": "Print devotional-pipeline README.md",
+    "wkprev": "Preview generated sandbox week JSON",
+}
+
+
+def format_aliases_clean(raw_block: str) -> str:
+    lines = ["Saved Shell Aliases:"]
+    seen = set()
+    for m in re.finditer(r"^alias\s+([a-zA-Z0-9_-]+)=", raw_block, flags=re.M):
+        name = m.group(1)
+        if name in IGNORED_ALIASES or name in seen:
+            continue
+        seen.add(name)
+        desc = ALIAS_DESCRIPTIONS.get(name, "Custom shell alias")
+        lines.append(f"- {name} — {desc}")
+    return "\n".join(lines) if len(lines) > 1 else raw_block.strip()
+
+
 def fetch_aliases_text() -> str:
     local_candidates = [
         Path(__file__).resolve().parents[2] / "README.md",
@@ -78,7 +115,7 @@ def fetch_aliases_text() -> str:
         if p.exists():
             parsed = extract_aliases_from_markdown(p.read_text(encoding="utf-8", errors="ignore"))
             if parsed:
-                return f"Aliases (from {p}):\n\n{parsed}"
+                return format_aliases_clean(f"Aliases (from {p}):\n\n{parsed}")
 
     for repo in ("bot-hub", "bible_dailydevotional"):
         try:
@@ -87,11 +124,11 @@ def fetch_aliases_text() -> str:
                 md = base64.b64decode(data["content"]).decode("utf-8", errors="ignore")
                 parsed = extract_aliases_from_markdown(md)
                 if parsed:
-                    return f"Aliases ({OWNER}/{repo} README.md):\n\n{parsed}"
+                    return format_aliases_clean(f"Aliases ({OWNER}/{repo} README.md):\n\n{parsed}")
         except Exception:
             continue
 
-    return f"Aliases:\n\n{DEFAULT_ALIASES_FALLBACK}"
+    return format_aliases_clean(f"Aliases:\n\n{DEFAULT_ALIASES_FALLBACK}")
 
 
 def list_active_repos() -> list[str]:
