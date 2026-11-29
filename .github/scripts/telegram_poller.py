@@ -164,7 +164,31 @@ def handle_chief_command(chat_id: str, text: str) -> None:
     )
 
 
+BOT_COMMANDS = [
+    {"command": "chief", "description": "Open a task issue for Chief (<repo> <task>)"},
+    {"command": "commands", "description": "List all active Telegram /commands"},
+    {"command": "aliases", "description": "Show saved shell/CLI aliases from README.md"},
+    {"command": "help", "description": "Show Chief usage and available repositories"},
+]
+
+
+def sync_bot_commands() -> None:
+    try:
+        url = f"{TG_API}/setMyCommands"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"commands": BOT_COMMANDS}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+    except Exception as exc:
+        print(f"Note: setMyCommands sync skipped ({exc})")
+
+
 def main() -> None:
+    sync_bot_commands()
     res = tg_call("getUpdates", {"timeout": 2})
     updates = res.get("result", [])
     if not updates:
