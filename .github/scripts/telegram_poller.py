@@ -1,8 +1,11 @@
+import base64
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"].strip()
 ALLOWED_CHAT_ID = str(os.environ["TELEGRAM_CHAT_ID"]).strip()
@@ -11,6 +14,23 @@ OWNER = "carmelsinaitabor"
 
 TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 GH_API = "https://api.github.com"
+
+COMMANDS_TEXT = (
+    "Active Telegram Commands:\n"
+    "• /chief <repo> <task> — Open a task issue for Chief\n"
+    "• /commands — List all Telegram /commands\n"
+    "• /aliases — Show all saved shell/CLI aliases from README.md\n"
+    "• /help — Show Chief usage & repositories"
+)
+
+DEFAULT_ALIASES_FALLBACK = (
+    "devo-now — Trigger an immediate devotional pipeline run\n"
+    "gh-open — List open issues/PRs via GitHub CLI\n"
+    "gh-closed — List recently closed issues/PRs\n"
+    "gh-resolved — Filter resolved items\n"
+    "gh-stuck — Highlight stalled or open items needing triage\n"
+    "gh-clean-tests — Clean up temporary test issues and branches"
+)
 
 
 def tg_call(method: str, params: dict | None = None) -> dict:
@@ -38,6 +58,41 @@ def gh_call(method: str, path: str, payload: dict | None = None) -> dict | list:
         return json.loads(raw) if raw else {}
 
 
+def extract_aliases_from_markdown(md_text: str) -> str | None:
+    m = re.search(r"(?im)^##\s+Shell Aliases\s*\n(.*?)(?=^##\s+|\Z)", md_text, re.S)
+    if not m:
+        return None
+    section = m.group(1).strip()
+    fenced = re.search(r"```[a-zA-Z0-9_-]*\n(.*?)```", section, re.S)
+    return (fenced.group(1) if fenced else section).strip() or None
+
+
+def fetch_aliases_text() -> str:
+    local_candidates = [
+        Path(__file__).resolve().parents[2] / "README.md",
+        Path.home() / "devotional-pipeline/README.md",
+        Path.home() / "bot-hub/README.md",
+    ]
+    for p in local_candidates:
+        if p.exists():
+            parsed = extract_aliases_from_markdown(p.read_text(encoding="utf-8", errors="ignore"))
+            if parsed:
+                return f"Aliases (from {p}):\n\n{parsed}"
+
+    for repo in ("bot-hub", "bible_dailydevotional"):
+        try:
+            data = gh_call("GET", f"/repos/{OWNER}/{repo}/contents/README.md")
+            if isinstance(data, dict) and data.get("content"):
+                md = base64.b64decode(data["content"]).decode("utf-8", errors="ignore")
+                parsed = extract_aliases_from_markdown(md)
+                if parsed:
+                    return f"Aliases ({OWNER}/{repo} README.md):\n\n{parsed}"
+        except Exception:
+            continue
+
+    return f"Aliases:\n\n{DEFAULT_ALIASES_FALLBACK}"
+
+
 def list_active_repos() -> list[str]:
     repos = gh_call("GET", f"/users/{OWNER}/repos?per_page=100&type=owner")
     return sorted(
@@ -62,7 +117,6 @@ def handle_chief_command(chat_id: str, text: str) -> None:
     extra_lines = "\n".join(lines[1:]).strip()
 
     parts = first_line.split(maxsplit=2)
-    # parts[0] is /chief or /chief@BotName
     if len(parts) < 2 or parts[1].lower() in {"help", "?"}:
         repos = list_active_repos()
         repo_list = "\n".join(f"• {r}" for r in repos)
@@ -70,6 +124,7 @@ def handle_chief_command(chat_id: str, text: str) -> None:
             chat_id,
             "Usage:\n/chief <repo> <task description>\n\n"
             "Example:\n/chief bible_dailydevotional Check cover rotation\n\n"
+            f"{COMMANDS_TEXT}\n\n"
             f"Available repositories:\n{repo_list}",
         )
         return
@@ -126,13 +181,19 @@ def main() -> None:
         if chat_id != ALLOWED_CHAT_ID:
             continue
         text = (msg.get("text") or "").strip()
-        if text.startswith("/chief") or text.startswith("/help"):
+        lowered = text.lower()
+        first_token = lowered.split()[0].split("@")[0] if lowered else ""
+
+        if first_token == "/commands" or lowered in {"commands", "list commands", "all commands"}:
+            send_reply(chat_id, COMMANDS_TEXT)
+        elif first_token == "/aliases" or lowered in {"aliases", "list aliases", "show aliases", "all aliases"}:
+            send_reply(chat_id, fetch_aliases_text())
+        elif first_token in {"/chief", "/help"}:
             try:
                 handle_chief_command(chat_id, text)
             except Exception as exc:
                 send_reply(chat_id, f"Failed to create issue: {exc}")
 
-    # Acknowledge all updates up to max_update_id so Telegram clears them from the queue
     tg_call("getUpdates", {"offset": max_update_id + 1, "timeout": 1})
     print(f"Processed {len(updates)} update(s); offset advanced to {max_update_id + 1}.")
 
