@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import time
 import re
 import urllib.error
 import urllib.parse
@@ -189,7 +190,25 @@ def sync_bot_commands() -> None:
 
 def main() -> None:
     sync_bot_commands()
-    res = tg_call("getUpdates", {"timeout": 2})
+    try:
+        tg_call("deleteWebhook", {"drop_pending_updates": "false"})
+    except Exception:
+        pass
+
+    res = None
+    for attempt in range(4):
+        try:
+            res = tg_call("getUpdates", {"timeout": 2})
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 409 and attempt < 3:
+                print(f"getUpdates 409 Conflict (attempt {attempt + 1}/4); waiting 3s for active poller...")
+                time.sleep(3)
+                continue
+            if exc.code == 409:
+                print("getUpdates still returning 409 Conflict — another poller is actively using this bot token. Exiting cleanly.")
+                return
+            raise
     updates = res.get("result", [])
     if not updates:
         print("No new Telegram updates.")
