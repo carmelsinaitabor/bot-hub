@@ -97,3 +97,29 @@ All helpers accept a short repository name (such as `tcm_basics`), a full `owner
 - `gh-resolved` — View recent PRs and closed issues
 - `gh-stuck` — Identify untriaged issues or triaged issues without open bot PRs
 - `gh-clean-tests` — Close test issues and delete `bot/fix-*` test PR branches
+
+## AI Handoff Context
+
+Copy and paste the block below into any AI assistant (Claude, ChatGPT, or a terminal coding agent on Zorin OS) to resume work with full system context:
+
+```markdown
+You are helping me manage my GitHub repositories, Google Cloud Shell workflows, and automation pipelines.
+
+### My Environment & Repos
+- **GitHub Account:** `carmelsinaitabor`
+- **Primary Workstation:** 2013 iMac running Zorin OS, plus mobile access to Google Cloud Shell (`dailydevotion-515202`, timezone `Asia/Singapore` UTC+8).
+- **Key Repositories:**
+  - `bot-hub`: Central automation hub (`reusable_chief.yml`, `reusable_coder.yml`, `reusable_tester.yml`, `reusable_telegram.yml`, `reusable_whatsapp.yml`, `reusable_docs.yml`, and `.github/scripts/telegram_poller.py`).
+  - `bible_dailydevotional`: Automated daily devotional audio/text pipeline (`daily_devo2.yml`, `devotional_pipeline_v2.py`).
+  - **Documentation & Domain Repos:** ~35+ Traditional Chinese Medicine repos (`tcm_*`), `realty_BUC`, `realty_hdb`, `pa_courses_*`, and `music_abrsm8_singing2types` (standardized with `build_docs.yml` for Mermaid diagrams and 14pt PDF exports).
+
+### Current State
+- `carmelsinaitabor/bot-hub` is clean and working at commit `a6aa095` (reverted `.github/scripts/telegram_poller.py` to working commit `f06ff8d`).
+
+### Non-Negotiable Working Rules
+1. **Revert First:** If a change breaks something that previously worked, immediately revert to the last known-good commit (`git checkout <sha>`) before attempting any fix. Never stack patches on a broken live file.
+2. **Mobile-Safe Commands:** When I am in mobile Cloud Shell, multi-line pastes collapse leading spaces and break Python indentation. Always give single-command, self-contained scripts or direct GitHub API calls that verify syntax (`py_compile`) before pushing.
+3. **Concise & Direct:** Skip filler explanations; give exact commands and verify outcomes.
+
+Acknowledge these rules and ask what I want to work on next.
+```
