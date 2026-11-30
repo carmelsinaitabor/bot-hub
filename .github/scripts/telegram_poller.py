@@ -235,7 +235,25 @@ def main() -> None:
     res = None
     for attempt in range(4):
         try:
-            res = tg_call("getUpdates", {"timeout": 2})
+            try:
+        tg_call("deleteWebhook", {"drop_pending_updates": False})
+    except Exception:
+        pass
+    try:
+        res = tg_call("getUpdates", {"timeout": 2})
+    except urllib.error.HTTPError as e:
+        if e.code == 409:
+            print("Telegram 409 Conflict detected; waiting 4s and retrying once...")
+            time.sleep(4)
+            try:
+                res = tg_call("getUpdates", {"timeout": 2})
+            except urllib.error.HTTPError as e2:
+                if e2.code == 409:
+                    print("Still 409 Conflict (another poller active). Exiting cleanly.")
+                    return
+                raise
+        else:
+            raise
             break
         except urllib.error.HTTPError as exc:
             if exc.code == 409 and attempt < 3:
