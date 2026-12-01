@@ -203,6 +203,7 @@ def main() -> None:
             continue
         chat_id = str(msg.get("chat", {}).get("id", ""))
         if chat_id != ALLOWED_CHAT_ID:
+            print(f"Skipped update {upd.get('update_id')} from non-allowed chat_id={chat_id}")
             continue
         text = (msg.get("text") or "").strip()
         lowered = text.lower()
@@ -217,6 +218,8 @@ def main() -> None:
                 handle_chief_command(chat_id, text)
             except Exception as exc:
                 send_reply(chat_id, f"Failed to create issue: {exc}")
+        else:
+            print(f"Ignored non-command message in allowed chat: {text[:60]!r}")
 
     tg_call("getUpdates", {"offset": max_update_id + 1, "timeout": 1})
     print(f"Processed {len(updates)} update(s); offset advanced to {max_update_id + 1}.")
