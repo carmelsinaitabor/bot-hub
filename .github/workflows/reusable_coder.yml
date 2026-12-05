@@ -128,21 +128,36 @@ jobs:
               f"CHIEF DIAGNOSIS:\n{diagnosis}\n\nCURRENT CODE:\n{code}"
           )
 
-          resp = None
-          for m in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+          schema = {
+              "type": "OBJECT",
+              "properties": {
+                  "has_safe_fix": {"type": "BOOLEAN"},
+                  "commit_message": {"type": "STRING"},
+                  "updated_code": {"type": "STRING"},
+              },
+              "required": ["has_safe_fix", "commit_message", "updated_code"],
+          }
+          data = None
+          for m in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
               try:
-                  resp = client.models.generate_content(model=m, contents=prompt, config={"response_mime_type": "application/json"})
+                  resp = client.models.generate_content(
+                      model=m,
+                      contents=prompt,
+                      config={
+                          "response_mime_type": "application/json",
+                          "response_schema": schema,
+                      },
+                  )
+                  raw = (resp.text or "").strip()
+                  if raw.startswith("```"):
+                      raw = raw.strip("`").replace("json", "", 1).strip()
+                  data = json.loads(raw)
                   break
               except Exception as e:
                   print(f"Coder model {m} notice: {e}")
 
-          if resp is None:
+          if data is None:
               sys.exit(0)
-
-          raw = (resp.text or "").strip()
-          if raw.startswith("```"):
-              raw = raw.strip("`").replace("json", "", 1).strip()
-          data = json.loads(raw)
 
           candidate = data.get("updated_code") or data.get("updated_devotional_pipeline_v2")
           if not data.get("has_safe_fix") or not candidate:
