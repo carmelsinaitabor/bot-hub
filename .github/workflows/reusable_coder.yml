@@ -131,7 +131,7 @@ jobs:
           resp = None
           for m in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
               try:
-                  resp = client.models.generate_content(model=m, contents=prompt)
+                  resp = client.models.generate_content(model=m, contents=prompt, config={"response_mime_type": "application/json"})
                   break
               except Exception as e:
                   print(f"Coder model {m} notice: {e}")
