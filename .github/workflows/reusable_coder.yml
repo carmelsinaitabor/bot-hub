@@ -37,7 +37,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          token: \${{ secrets.GH_PAT || github.token }}
+          token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
       - name: Load Bot Lessons & Guardrails for Patching
@@ -48,7 +48,7 @@ jobs:
       - name: Check GCP credentials
         id: check_gcp
         env:
-          GCP_SA_KEY: \${{ secrets.GCP_SA_KEY }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
         run: |
           python3 - << 'PYJSON'
           import json, os
@@ -67,10 +67,10 @@ jobs:
 
       - name: Authenticate to Google Cloud (Vertex AI)
         id: auth
-        if: \${{ steps.check_gcp.outputs.has_key == 'true' }}
+        if: ${{ steps.check_gcp.outputs.has_key == 'true' }}
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: \${{ secrets.GCP_SA_KEY }}
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -83,11 +83,11 @@ jobs:
 
       - name: Generate candidate patch
         env:
-          RUN_ID: \${{ inputs.run_id }}
-          DIAGNOSIS: \${{ inputs.diagnosis }}
-          TARGET_FILE: \${{ inputs.target_file }}
-          GCP_PROJECT: \${{ secrets.GCP_PROJECT }}
-          GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+          RUN_ID: ${{ inputs.run_id }}
+          DIAGNOSIS: ${{ inputs.diagnosis }}
+          TARGET_FILE: ${{ inputs.target_file }}
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python3 - << 'PY'
           import json, os, py_compile, subprocess, sys
