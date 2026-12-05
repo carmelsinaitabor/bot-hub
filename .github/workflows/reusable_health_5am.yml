@@ -68,4 +68,4 @@ jobs:
             ISSUE_NUM=$(gh issue list --state open --search "$SEARCH_TITLE in:title" --json number --jq ".[0].number // empty")
             [ -n "$ISSUE_NUM" ] && gh issue comment "$ISSUE_NUM" --body-file /tmp/rep.md || true
           fi
-          [ "$G_OK" != "1" ] && exit 1 || true
+          if [ "$G_OK" != "1" ]; then exit 1; fi
