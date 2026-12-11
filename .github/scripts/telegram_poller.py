@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import time
 import re
 import urllib.error
 import urllib.parse
@@ -67,6 +68,43 @@ def extract_aliases_from_markdown(md_text: str) -> str | None:
     return (fenced.group(1) if fenced else section).strip() or None
 
 
+IGNORED_ALIASES = {
+    "alert", "dl", "dt", "edit", "egrep", "fgrep", "grep",
+    "l", "la", "ll", "ls", "teachme",
+}
+
+ALIAS_DESCRIPTIONS = {
+    "addmusic": "Update YouTube worship pool & push",
+    "checkchief": "Check bot_chief runs & open triage issues",
+    "checkrun": "Inspect latest devotional run status",
+    "csclean": "Delete shutdown Codespaces",
+    "cslist": "List active Codespaces",
+    "csnuke": "Delete all Codespaces",
+    "csstop": "Stop running Codespaces",
+    "devo-now": "Run devotional pipeline immediately",
+    "devopull": "Pull latest devotional-pipeline changes",
+    "gh-closed": "List closed issues (bible_dailydevotional)",
+    "gh-open": "List open issues (bible_dailydevotional)",
+    "gh-resolved": "List recent PRs & closed issues",
+    "mp3list": "Show 20 newest generated MP3 files",
+    "readme": "Print devotional-pipeline README.md",
+    "wkprev": "Preview generated sandbox week JSON",
+}
+
+
+def format_aliases_clean(raw_block: str) -> str:
+    lines = ["Saved Shell Aliases:"]
+    seen = set()
+    for m in re.finditer(r"^alias\s+([a-zA-Z0-9_-]+)=", raw_block, flags=re.M):
+        name = m.group(1)
+        if name in IGNORED_ALIASES or name in seen:
+            continue
+        seen.add(name)
+        desc = ALIAS_DESCRIPTIONS.get(name, "Custom shell alias")
+        lines.append(f"- {name} — {desc}")
+    return "\n".join(lines) if len(lines) > 1 else raw_block.strip()
+
+
 def fetch_aliases_text() -> str:
     local_candidates = [
         Path(__file__).resolve().parents[2] / "README.md",
@@ -77,7 +115,7 @@ def fetch_aliases_text() -> str:
         if p.exists():
             parsed = extract_aliases_from_markdown(p.read_text(encoding="utf-8", errors="ignore"))
             if parsed:
-                return f"Aliases (from {p}):\n\n{parsed}"
+                return format_aliases_clean(f"Aliases (from {p}):\n\n{parsed}")
 
     for repo in ("bot-hub", "bible_dailydevotional"):
         try:
@@ -86,11 +124,11 @@ def fetch_aliases_text() -> str:
                 md = base64.b64decode(data["content"]).decode("utf-8", errors="ignore")
                 parsed = extract_aliases_from_markdown(md)
                 if parsed:
-                    return f"Aliases ({OWNER}/{repo} README.md):\n\n{parsed}"
+                    return format_aliases_clean(f"Aliases ({OWNER}/{repo} README.md):\n\n{parsed}")
         except Exception:
             continue
 
-    return f"Aliases:\n\n{DEFAULT_ALIASES_FALLBACK}"
+    return format_aliases_clean(f"Aliases:\n\n{DEFAULT_ALIASES_FALLBACK}")
 
 
 def list_active_repos() -> list[str]:
@@ -189,7 +227,26 @@ def sync_bot_commands() -> None:
 
 def main() -> None:
     sync_bot_commands()
-    res = tg_call("getUpdates", {"timeout": 2})
+    try:
+        tg_call("deleteWebhook", {"drop_pending_updates": "false"})
+    except Exception:
+        pass
+
+    res = None
+    for attempt in range(4):
+        try:
+            res = tg_call("getUpdates", {"timeout": 2})
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 409 and attempt < 3:
+                print(f"getUpdates 409 Conflict (attempt {attempt + 1}/4); waiting 3s for active poller...")
+                time.sleep(3)
+                continue
+            if exc.code == 409:
+                print("getUpdates still returning 409 Conflict — another poller is actively using this bot token. Exiting cleanly.")
+                return
+            raise
+
     updates = res.get("result", [])
     if not updates:
         print("No new Telegram updates.")
@@ -203,7 +260,6 @@ def main() -> None:
             continue
         chat_id = str(msg.get("chat", {}).get("id", ""))
         if chat_id != ALLOWED_CHAT_ID:
-            print(f"Skipped update {upd.get('update_id')} from non-allowed chat_id={chat_id}")
             continue
         text = (msg.get("text") or "").strip()
         lowered = text.lower()
@@ -218,8 +274,6 @@ def main() -> None:
                 handle_chief_command(chat_id, text)
             except Exception as exc:
                 send_reply(chat_id, f"Failed to create issue: {exc}")
-        else:
-            print(f"Ignored non-command message in allowed chat: {text[:60]!r}")
 
     tg_call("getUpdates", {"offset": max_update_id + 1, "timeout": 1})
     print(f"Processed {len(updates)} update(s); offset advanced to {max_update_id + 1}.")
