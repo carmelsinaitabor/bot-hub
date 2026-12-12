@@ -123,8 +123,11 @@ jobs:
               f"You are Coder, a surgical Python patch bot for {target_name}.\n"
               "Follow these guardrails strictly:\n"
               f"{guardrails}\n\n"
-              "Keep [DRY_RUN] intact if present, define helper functions above callers and above main(), and make a minimal scoped fix.\n"
-              "Reply ONLY in valid JSON with keys: has_safe_fix, commit_message, updated_code.\n\n"
+              "Rules:\n"
+              "1. Do NOT rewrite the entire file. Return ONLY targeted search-and-replace edits in `edits`.\n"
+              "2. Each item in `edits` must have `search` (an exact, unique substring in the file) and `replace`.\n"
+              "3. Keep [DRY_RUN] intact if present, define helpers above callers and above main(), and make a minimal fix.\n"
+              "4. Reply ONLY in valid JSON with keys: has_safe_fix, commit_message, edits.\n\n"
               f"CHIEF DIAGNOSIS:\n{diagnosis}\n\nCURRENT CODE:\n{code}"
           )
 
@@ -133,12 +136,23 @@ jobs:
               "properties": {
                   "has_safe_fix": {"type": "BOOLEAN"},
                   "commit_message": {"type": "STRING"},
-                  "updated_code": {"type": "STRING"},
+                  "edits": {
+                      "type": "ARRAY",
+                      "items": {
+                          "type": "OBJECT",
+                          "properties": {
+                              "search": {"type": "STRING"},
+                              "replace": {"type": "STRING"},
+                          },
+                          "required": ["search", "replace"],
+                      },
+                  },
               },
-              "required": ["has_safe_fix", "commit_message", "updated_code"],
+              "required": ["has_safe_fix", "commit_message", "edits"],
           }
+
           data = None
-          for m in ("gemini-3.8-flash", "gemini-3.5-flash-lite"):
+          for m in ("gemini-2.5-pro", "gemini-2.5-flash"):
               try:
                   resp = client.models.generate_content(
                       model=m,
@@ -152,6 +166,7 @@ jobs:
                   if raw.startswith("```"):
                       raw = raw.strip("`").replace("json", "", 1).strip()
                   data = json.loads(raw)
+                  print(f"Patch generated using {m}")
                   break
               except Exception as e:
                   print(f"Coder model {m} notice: {e}")
@@ -159,10 +174,20 @@ jobs:
           if data is None:
               sys.exit(0)
 
-          candidate = data.get("updated_code") or data.get("updated_devotional_pipeline_v2")
-          if not data.get("has_safe_fix") or not candidate:
+          edits = data.get("edits") or []
+          if not data.get("has_safe_fix") or not edits:
               print("No safe automated fix determined.")
               sys.exit(0)
+
+          candidate = code
+          for idx, edit in enumerate(edits, 1):
+              search_block = edit.get("search", "")
+              replace_block = edit.get("replace", "")
+              if not search_block or search_block not in candidate:
+                  raise ValueError(f"Edit #{idx} search block did not match target file verbatim; aborting.")
+              if candidate.count(search_block) > 1:
+                  raise ValueError(f"Edit #{idx} search block matched multiple locations; aborting.")
+              candidate = candidate.replace(search_block, replace_block, 1)
 
           if "[DRY_RUN]" in code:
               assert "[DRY_RUN]" in candidate, "Candidate dropped DRY_RUN guard"
@@ -174,7 +199,9 @@ jobs:
           target.write_text(candidate, encoding="utf-8")
           if os.path.exists("scripts/check_bot_guardrails.py"):
               subprocess.run([sys.executable, "scripts/check_bot_guardrails.py"], check=True)
-          open("/tmp/commit_msg.txt", "w", encoding="utf-8").write(data.get("commit_message", f"fix: automated patch for {run_id}"))
+          open("/tmp/commit_msg.txt", "w", encoding="utf-8").write(
+              data.get("commit_message", f"fix: automated patch for {run_id}")
+          )
           PY
 
       - name: Commit to bot branch and open PR
