@@ -16,6 +16,6 @@
   - `/links` or `/wa`: Fetches latest WhatsApp links from Issue #2.
 
 ## 3. Bot Rules & Active Model
-- **AI Model:** `gemini-3.8-flash` across `bot-hub` workflows.
+- **AI Model:** `gemini-2.5-flash` across `bot-hub` workflows.
 - **Chief (`Bot 1`):** Triages issues/failures and sets `Dispatch Coder: true` only for actionable code/workflow edits (skips status-only inquiries).
 - **Guardrail 1:** `devotional_pipeline_v2.py` is the canonical production entrypoint; do not diverge functionality into legacy `devotional_pipeline.py`.
