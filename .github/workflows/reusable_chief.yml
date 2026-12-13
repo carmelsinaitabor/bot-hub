@@ -103,13 +103,13 @@ jobs:
           existing_issue = bool(issue_num)
 
           if issue_num:
-              ir = requests.get(f"[https://api.github.com/repos/](https://api.github.com/repos/){repo}/issues/{issue_num}", headers=headers, timeout=20)
+              ir = requests.get(f"https://api.github.com/repos/{repo}/issues/{issue_num}", headers=headers, timeout=20)
               if ir.ok:
                   idata = ir.json()
                   log_excerpt = f"Issue #{issue_num}: {idata.get('title', '')}\n\n{idata.get('body', '')}"[:4000]
 
           if not log_excerpt and not run_id:
-              runs_r = requests.get(f"[https://api.github.com/repos/](https://api.github.com/repos/){repo}/actions/runs?per_page=15", headers=headers, timeout=20)
+              runs_r = requests.get(f"https://api.github.com/repos/{repo}/actions/runs?per_page=15", headers=headers, timeout=20)
               if runs_r.ok:
                   for r_item in runs_r.json().get("workflow_runs", []):
                       if r_item.get("conclusion") == "failure" and "Chief" not in r_item.get("name", ""):
@@ -117,11 +117,11 @@ jobs:
                           break
 
           if not log_excerpt and run_id:
-              jr = requests.get(f"[https://api.github.com/repos/](https://api.github.com/repos/){repo}/actions/runs/{run_id}/jobs", headers=headers, timeout=20)
+              jr = requests.get(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs", headers=headers, timeout=20)
               if jr.ok:
                   for job in jr.json().get("jobs", []):
                       if job.get("conclusion") == "failure":
-                          lr = requests.get(f"[https://api.github.com/repos/](https://api.github.com/repos/){repo}/actions/jobs/{job['id']}/logs", headers=headers, timeout=30)
+                          lr = requests.get(f"https://api.github.com/repos/{repo}/actions/jobs/{job['id']}/logs", headers=headers, timeout=30)
                           if lr.ok:
                               log_excerpt = "\n".join(lr.text.splitlines()[-120:])
                           break
